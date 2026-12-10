@@ -333,6 +333,19 @@
   .chapters button:hover { border-color: var(--gold-deep); }
   .chapters button.on { color: var(--panel); background: var(--gold); }
   @media (max-width: 600px) { .chapters { display: none; } }
+  /* 循环小视频的暂停键（右下角） */
+  .media { position: relative; }
+  .loop-card { position: relative; }
+  .loop-card > .card { height: 100%; }
+  .loop-over { position: absolute; top: 3px; left: 3px; right: 3px; aspect-ratio: 16 / 9; pointer-events: none; }
+  .loop-btn { position: absolute; right: 8px; bottom: 8px; z-index: 2; pointer-events: auto;
+    display: flex; align-items: center; gap: 6px; font: 12px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--paper); background: rgba(18, 14, 29, 0.78); border: 1px solid rgba(247, 243, 232, 0.25);
+    border-radius: 3px; padding: 5px 8px; cursor: pointer; }
+  .loop-btn:hover { border-color: var(--gold); }
+  .loop-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .loop-btn i { display: block; width: 9px; height: 10px; border-left: 3px solid currentColor; border-right: 3px solid currentColor; }
+  .loop-btn.paused i { width: 0; border-width: 5px 0 5px 9px; border-style: solid; border-color: transparent transparent transparent currentColor; }
 </style>
 </head>
 <body>
@@ -944,11 +957,12 @@
     Game art and sound effects were generated in code for this project. Music: "Morning", "Skye Cuillin", "Ascending the Vale",
     "Midnight Tale", "Frozen Star", "Lord of the Land", "Teller of the Tales", "Heroic Age" and "Enchanted Journey" by Kevin MacLeod
     (<a href="https://incompetech.com">incompetech.com</a>), licensed under <a href="https://creativecommons.org/licenses/by/4.0/">Creative Commons: By Attribution 4.0</a>.</p>
-  <p>Last updated 21 November 2026.</p>
+  <p>Last updated 10 December 2026.</p>
 </footer>
 
 <script>
   // Short gameplay loops play only while on screen and stay still for people who ask for less motion.
+  // Each loop has a Pause button in its corner; a loop you paused stays paused until you press Play.
   (function () {
     var vids = [].slice.call(document.querySelectorAll("video.loop"));
     var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -956,12 +970,56 @@
       vids.forEach(function (v) { v.controls = true; });
       return;
     }
+    // If the browser will not play it by itself, fall back to the browser's own controls.
+    function fallback(v) {
+      v.controls = true;
+      if (v._btn) { v._btn.remove(); v._btn = null; }
+    }
+    function start(v) {
+      var p = v.play();
+      if (p && p.catch) p.catch(function () { fallback(v); });
+    }
+    function show(v) {
+      var b = v._btn;
+      if (!b) return;
+      var playing = !v.paused;
+      b.classList.toggle("paused", !playing);
+      b.lastChild.textContent = playing ? "Pause" : "Play";
+      b.setAttribute("aria-label", playing ? "Pause clip" : "Play clip");
+    }
+    vids.forEach(function (v) {
+      var host = v.parentNode;
+      var card = v.closest ? v.closest("a.card") : null;
+      if (card) {
+        // A button cannot sit inside a link, so the card gets a wrapper and the button lies over the clip.
+        var wrap = document.createElement("div");
+        wrap.className = "loop-card";
+        card.parentNode.insertBefore(wrap, card);
+        wrap.appendChild(card);
+        host = document.createElement("div");
+        host.className = "loop-over";
+        wrap.appendChild(host);
+      }
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "loop-btn paused";
+      b.appendChild(document.createElement("i"));
+      b.appendChild(document.createTextNode("Play"));
+      b.setAttribute("aria-label", "Play clip");
+      b.addEventListener("click", function () {
+        if (v.paused) { v._held = false; start(v); }
+        else { v._held = true; v.pause(); }
+      });
+      host.appendChild(b);
+      v._btn = b;
+      v.addEventListener("play", function () { show(v); });
+      v.addEventListener("pause", function () { show(v); });
+    });
     var seen = new IntersectionObserver(function (entries) {
       entries.forEach(function (e) {
         var v = e.target;
         if (e.isIntersecting) {
-          var p = v.play();
-          if (p && p.catch) p.catch(function () { v.controls = true; });
+          if (!v._held) start(v);
         } else {
           v.pause();
         }
